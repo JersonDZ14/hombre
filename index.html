@@ -1467,10 +1467,10 @@
   <script>
     const CATEGORIES = [
       { key: "ALL", label: "Todos", sectionTitle: "Catálogo General" },
-      { key: "hombre", label: "Hombre", sectionTitle: "Perfumes para Hombre (Incluye Unisex)" },
+      { key: "hombre", label: "Hombre", sectionTitle: "Perfumes para Hombre (Incluye Unisex y Árabes Hombre/Unisex)" },
       { key: "unisex", label: "Unisex", sectionTitle: "Perfumes Unisex" },
       { key: "arabes", label: "Árabes", sectionTitle: "Perfumería Árabe" },
-      { key: "mujer", label: "Mujer", sectionTitle: "Perfumes para Mujer (Incluye Unisex)" }
+      { key: "mujer", label: "Mujer", sectionTitle: "Perfumes para Mujer (Incluye Unisex y Árabes Mujer/Unisex)" }
     ];
 
     const ARAB_HOUSES = new Set([
@@ -1484,6 +1484,30 @@
       "Attar Collection"
     ]);
 
+    // Perfil de audiencia para fragancias árabes ("hombre" | "unisex" | "mujer")
+    const ARAB_AUDIENCE_BY_HOUSE = {
+      "Lattafa": "unisex",
+      "Lattafa Pride": "unisex",
+      "Armaf": "unisex",
+      "Dumont": "hombre",
+      "Al Haramain / Orientica": "unisex",
+      "Rasasi": "hombre",
+      "Afnan": "hombre",
+      "Attar Collection": "unisex"
+    };
+
+    const ARAB_AUDIENCE_BY_ID = {
+      78: "hombre",  // Asad (Frasco negro clásico)
+      84: "hombre",  // Asad Bourbon
+      85: "hombre",  // Asad Zanzibar
+      86: "hombre",  // Qaed Al Fursan
+      124: "hombre", // Odyssey Homme
+      129: "hombre", // Club de Nuit Intense Man
+      130: "hombre", // Club de Nuit Urban Man Elixir
+      149: "hombre", // Hayati
+      150: "hombre"  // Crystal Love for Him
+    };
+
     const UNISEX_HOUSES = new Set([
       "Le Labo",
       "Maison Francis Kurkdjian",
@@ -1494,6 +1518,13 @@
     ]);
 
     const UNISEX_IDS = new Set([91]); // CK One
+
+    function getArabAudience(item) {
+      if (item.audience) return item.audience;
+      if (ARAB_AUDIENCE_BY_ID[item.id]) return ARAB_AUDIENCE_BY_ID[item.id];
+      if (ARAB_AUDIENCE_BY_HOUSE[item.house]) return ARAB_AUDIENCE_BY_HOUSE[item.house];
+      return "unisex";
+    }
 
     function inferCategory(item) {
       if (item.category) return item.category;
@@ -1507,11 +1538,42 @@
       return found ? found.label : "Hombre";
     }
 
-    // Los perfumes "unisex" aparecen en Unisex, Hombre y Mujer
+    function getProductBadgeLabel(product) {
+      const baseLabel = getCategoryLabel(product.category);
+      if (product.category === "arabes") {
+        const aud = getArabAudience(product);
+        return `${baseLabel} • ${getCategoryLabel(aud)}`;
+      }
+      return baseLabel;
+    }
+
+    // Los perfumes unisex aparecen en Unisex, Hombre y Mujer;
+    // y los árabes aparecen en Árabes y en su apartado correspondiente (Hombre, Unisex o Mujer).
     function matchesCategory(product, catKey) {
       if (catKey === "ALL") return true;
-      if (catKey === "hombre" || catKey === "mujer") {
-        return product.category === catKey || product.category === "unisex";
+      if (catKey === "arabes") {
+        return product.category === "arabes";
+      }
+      if (catKey === "unisex") {
+        if (product.category === "unisex") return true;
+        if (product.category === "arabes") return getArabAudience(product) === "unisex";
+        return false;
+      }
+      if (catKey === "hombre") {
+        if (product.category === "hombre" || product.category === "unisex") return true;
+        if (product.category === "arabes") {
+          const aud = getArabAudience(product);
+          return aud === "hombre" || aud === "unisex";
+        }
+        return false;
+      }
+      if (catKey === "mujer") {
+        if (product.category === "mujer" || product.category === "unisex") return true;
+        if (product.category === "arabes") {
+          const aud = getArabAudience(product);
+          return aud === "mujer" || aud === "unisex";
+        }
+        return false;
       }
       return product.category === catKey;
     }
@@ -1688,7 +1750,8 @@
 
     const PRODUCTS = RAW_PRODUCTS.map(p => ({
       ...p,
-      category: inferCategory(p)
+      category: inferCategory(p),
+      audience: ARAB_HOUSES.has(p.house) ? getArabAudience(p) : null
     }));
 
     const FRAGRANCE_DETAILS = {
@@ -1782,9 +1845,13 @@
       const oldP = getCompareAtPrice(product);
       const pct = getDiscountPercent(product);
       modalProductPrice.innerHTML = `<span class="modal-price-old">${formatCOP(oldP)}</span><span>${formatCOP(product.price)}</span> <span class="card-discount-tag">-${pct}%</span>`;
-      modalSpecCategory.textContent = product.category === "unisex"
-        ? "Unisex (Hombre / Mujer)"
-        : getCategoryLabel(product.category);
+      if (product.category === "arabes") {
+        modalSpecCategory.textContent = `Árabes • ${getCategoryLabel(getArabAudience(product))}`;
+      } else if (product.category === "unisex") {
+        modalSpecCategory.textContent = "Unisex (Hombre / Mujer)";
+      } else {
+        modalSpecCategory.textContent = getCategoryLabel(product.category);
+      }
       modalSpecFamily.textContent = info.family;
       modalSpecDuration.textContent = info.duration;
       modalSpecClimate.textContent = info.climate;
@@ -1881,7 +1948,7 @@
       if (cart.length === 0) return "#";
       const { totalUnits, subtotal, hasDiscount, discount, total } = getCartTotals();
       const lines = cart.map(item => {
-        return `• ${item.name} (${item.house} • ${getCategoryLabel(item.category)}) x${item.qty} — ${formatCOP(item.price)} c/u`;
+        return `• ${item.name} (${item.house} • ${getProductBadgeLabel(item)}) x${item.qty} — ${formatCOP(item.price)} c/u`;
       });
       const summaryLines = [
         `Unidades seleccionadas: ${totalUnits}`,
@@ -1955,7 +2022,7 @@
         <div class="cart-item">
           <div class="cart-item-top">
             <div>
-              <div class="cart-item-sub">${item.house} • ${getCategoryLabel(item.category)}</div>
+              <div class="cart-item-sub">${item.house} • ${getProductBadgeLabel(item)}</div>
               <div class="cart-item-title">${item.name}</div>
             </div>
             <button class="btn-remove" type="button" onclick="removeFromCart(${item.id})">Eliminar</button>
@@ -2294,7 +2361,7 @@
             <img src="${item.id}.jpg" data-try="0" alt="${item.name}" loading="lazy" onerror="handleImageError(this, ${item.id})" />
           </div>
           <div class="card-body">
-            <div class="card-house card-clickable" onclick="openProductModal(${item.id})">${item.house} • ${getCategoryLabel(item.category)}</div>
+            <div class="card-house card-clickable" onclick="openProductModal(${item.id})">${item.house} • ${getProductBadgeLabel(item)}</div>
             <h3 class="card-name card-clickable" onclick="openProductModal(${item.id})">${item.name}</h3>
             <div class="card-footer">
               <div class="price-row">
@@ -2314,8 +2381,8 @@
     function buildWomenNoticeHtml() {
       return `
         <div class="coming-soon-box">
-          <strong>Línea exclusiva para mujer próximamente • Fragancias Unisex disponibles ahora</strong>
-          Estas referencias unisex son ideales también para uso femenino. Muy pronto subiremos el catálogo exclusivo de dama.
+          <strong>Línea exclusiva para mujer próximamente • Fragancias Unisex y Árabes disponibles ahora</strong>
+          Estas referencias unisex y árabes también están disponibles para uso femenino. Muy pronto subiremos el catálogo exclusivo de dama.
           <div>
             <a class="coming-soon-link" href="https://wa.me/573042989624?text=Hola%20JD%20PARFUM,%20quiero%20consultar%20disponibilidad%20de%20perfumes%20para%20mujer." target="_blank" rel="noopener">
               Consultar perfumes de mujer por WhatsApp
@@ -2325,16 +2392,16 @@
       `;
     }
 
-    function buildWomenSectionHtml(womenAndUnisexItems) {
-      const hasExclusiveWomen = PRODUCTS.some(p => p.category === "mujer");
+    function buildWomenSectionHtml(womenItems) {
+      const hasExclusiveWomen = PRODUCTS.some(p => p.category === "mujer" || (p.category === "arabes" && getArabAudience(p) === "mujer"));
       return `
         <section class="house-section" id="seccionMujer">
           <div class="house-header">
-            <h2 class="house-title">Perfumes para Mujer (Incluye Unisex)</h2>
-            <span class="house-count">${womenAndUnisexItems.length} ${womenAndUnisexItems.length === 1 ? "referencia" : "referencias"}</span>
+            <h2 class="house-title">Perfumes para Mujer (Incluye Unisex y Árabes Mujer/Unisex)</h2>
+            <span class="house-count">${womenItems.length} ${womenItems.length === 1 ? "referencia" : "referencias"}</span>
           </div>
           ${!hasExclusiveWomen ? buildWomenNoticeHtml() : ""}
-          <div class="grid">${sortProductsList(womenAndUnisexItems).map(buildCardHtml).join("")}</div>
+          <div class="grid">${sortProductsList(womenItems).map(buildCardHtml).join("")}</div>
         </section>
       `;
     }
@@ -2390,7 +2457,7 @@
         const matchText = !q ||
           p.name.toLowerCase().includes(q) ||
           p.house.toLowerCase().includes(q) ||
-          getCategoryLabel(p.category).toLowerCase().includes(q) ||
+          getProductBadgeLabel(p).toLowerCase().includes(q) ||
           String(p.id) === q ||
           (info && (info.notes.toLowerCase().includes(q) || info.climate.toLowerCase().includes(q) || info.occasion.toLowerCase().includes(q)));
         return matchCategory && matchHouse && matchClimate && matchOccasion && matchPopular && matchText;
@@ -2468,9 +2535,9 @@
           `;
         }).join("");
 
-        const womenAndUnisexItems = filtered.filter(p => matchesCategory(p, "mujer"));
-        if (womenAndUnisexItems.length > 0) {
-          html += buildWomenSectionHtml(womenAndUnisexItems);
+        const womenItems = filtered.filter(p => matchesCategory(p, "mujer"));
+        if (womenItems.length > 0) {
+          html += buildWomenSectionHtml(womenItems);
         }
       }
 
