@@ -1,3 +1,12 @@
+Listo. Ajusté la lógica de filtrado y conteo para que todos los perfumes clasificados como **Unisex** sigan apareciendo en su propia pestaña **Unisex**, y además se incluyan automáticamente dentro de **Hombre** y **Mujer**.
+
+### Qué se modificó en tu archivo
+
+* **Aparición compartida (`matchesCategory`):** Cuando el usuario selecciona **Hombre** o **Mujer**, se muestran los perfumes propios de ese apartado más todos los **Unisex**. En la pestaña **Mujer**, los unisex aparecen disponibles de inmediato mientras terminas de subir las referencias exclusivas de mujer (con una nota discreta arriba indicando que el catálogo exclusivo de mujer está próximo a cargarse).
+* **Contadores actualizados:** Las pestañas y el menú lateral ahora muestran el total real de referencias disponibles dentro de cada apartado (incluyendo los unisex en Hombre y Mujer).
+* **Conservación de tus cambios:** Mantuve intacto el ajuste que hiciste en el encabezado (`• Alta Perfumería 1.1 •`) y la tarjeta de **¡Trabaja con Nosotros!**.
+
+```html
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -625,27 +634,28 @@
       background: var(--surface);
       border: 1px dashed var(--border-strong);
       border-radius: 8px;
-      padding: 28px 20px;
+      padding: 20px;
+      margin-bottom: 20px;
       text-align: center;
       color: var(--text-secondary);
-      font-size: 0.85rem;
+      font-size: 0.83rem;
     }
     .coming-soon-box strong {
       display: block;
       color: var(--accent);
-      font-size: 0.92rem;
-      margin-bottom: 6px;
+      font-size: 0.88rem;
+      margin-bottom: 4px;
       letter-spacing: 0.05em;
       text-transform: uppercase;
     }
     .coming-soon-link {
       display: inline-block;
-      margin-top: 12px;
-      padding: 8px 14px;
+      margin-top: 10px;
+      padding: 7px 14px;
       border-radius: 6px;
       border: 1px solid var(--border-strong);
       color: var(--text);
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       transition: all 0.15s ease;
     }
     .coming-soon-link:hover {
@@ -1466,10 +1476,10 @@
   <script>
     const CATEGORIES = [
       { key: "ALL", label: "Todos", sectionTitle: "Catálogo General" },
-      { key: "hombre", label: "Hombre", sectionTitle: "Perfumes para Hombre" },
+      { key: "hombre", label: "Hombre", sectionTitle: "Perfumes para Hombre (Incluye Unisex)" },
       { key: "unisex", label: "Unisex", sectionTitle: "Perfumes Unisex" },
       { key: "arabes", label: "Árabes", sectionTitle: "Perfumería Árabe" },
-      { key: "mujer", label: "Mujer", sectionTitle: "Perfumes para Mujer" }
+      { key: "mujer", label: "Mujer", sectionTitle: "Perfumes para Mujer (Incluye Unisex)" }
     ];
 
     const ARAB_HOUSES = new Set([
@@ -1504,6 +1514,15 @@
     function getCategoryLabel(catKey) {
       const found = CATEGORIES.find(c => c.key === catKey);
       return found ? found.label : "Hombre";
+    }
+
+    // Los perfumes "unisex" aparecen en Unisex, Hombre y Mujer
+    function matchesCategory(product, catKey) {
+      if (catKey === "ALL") return true;
+      if (catKey === "hombre" || catKey === "mujer") {
+        return product.category === catKey || product.category === "unisex";
+      }
+      return product.category === catKey;
     }
 
     // Agrega aquí los perfumes de mujer cuando los tengas listos con category: "mujer"
@@ -1772,7 +1791,9 @@
       const oldP = getCompareAtPrice(product);
       const pct = getDiscountPercent(product);
       modalProductPrice.innerHTML = `<span class="modal-price-old">${formatCOP(oldP)}</span><span>${formatCOP(product.price)}</span> <span class="card-discount-tag">-${pct}%</span>`;
-      modalSpecCategory.textContent = getCategoryLabel(product.category);
+      modalSpecCategory.textContent = product.category === "unisex"
+        ? "Unisex (Hombre / Mujer)"
+        : getCategoryLabel(product.category);
       modalSpecFamily.textContent = info.family;
       modalSpecDuration.textContent = info.duration;
       modalSpecClimate.textContent = info.climate;
@@ -2059,12 +2080,12 @@
     function setCategory(catKey, closeDrawer = false) {
       selectedCategory = catKey;
       if (selectedHouse !== "ALL") {
-        const houseExistsInCat = PRODUCTS.some(p => p.house === selectedHouse && (catKey === "ALL" || p.category === catKey));
+        const houseExistsInCat = PRODUCTS.some(p => p.house === selectedHouse && matchesCategory(p, catKey));
         if (!houseExistsInCat) selectedHouse = "ALL";
       }
       headerCategoryMark.textContent = catKey === "ALL"
-        ? "Alta Perfumería 1.1 • Hombre, Unisex, Árabes y Mujer"
-        : `Alta Perfumería 1.1 • ${getCategoryLabel(catKey)}`;
+        ? "• Alta Perfumería 1.1 •"
+        : `• Alta Perfumería 1.1 • ${getCategoryLabel(catKey)} •`;
       renderMenuState();
       renderCatalog();
       if (closeDrawer) closeSideMenu();
@@ -2100,7 +2121,7 @@
       searchInput.value = "";
       sortMode = "default";
       if (sortSelect) sortSelect.value = "default";
-      headerCategoryMark.textContent = "Alta Perfumería 1.1 • Hombre, Unisex, Árabes y Mujer";
+      headerCategoryMark.textContent = "• Alta Perfumería 1.1 •";
       renderMenuState();
       renderCatalog();
     }
@@ -2148,7 +2169,7 @@
 
     function getCategoryCount(catKey) {
       if (catKey === "ALL") return PRODUCTS.length;
-      return PRODUCTS.filter(p => p.category === catKey).length;
+      return PRODUCTS.filter(p => matchesCategory(p, catKey)).length;
     }
 
     function renderMenuState() {
@@ -2157,11 +2178,10 @@
       categoryTabs.innerHTML = CATEGORIES.map(cat => {
         const active = selectedCategory === cat.key ? "active" : "";
         const count = getCategoryCount(cat.key);
-        const suffix = cat.key === "mujer" && count === 0 ? "Pronto" : count;
         return `
           <button class="cat-tab ${active}" type="button" role="tab" aria-selected="${selectedCategory === cat.key}" onclick="setCategory('${cat.key}')">
             <span>${cat.label}</span>
-            <span class="cat-tab-count">(${suffix})</span>
+            <span class="cat-tab-count">(${count})</span>
           </button>
         `;
       }).join("");
@@ -2169,11 +2189,10 @@
       menuCategoryList.innerHTML = CATEGORIES.map(cat => {
         const active = selectedCategory === cat.key ? "active" : "";
         const count = getCategoryCount(cat.key);
-        const badge = cat.key === "mujer" && count === 0 ? "Próximamente" : `${count} ref.`;
         return `
           <button class="menu-nav-btn ${active}" type="button" onclick="setCategory('${cat.key}', true)">
             <span>${cat.label}</span>
-            <span>${badge}</span>
+            <span>${count} ref.</span>
           </button>
         `;
       }).join("");
@@ -2213,9 +2232,7 @@
         });
       });
 
-      const basePool = selectedCategory === "ALL"
-        ? PRODUCTS
-        : PRODUCTS.filter(p => p.category === selectedCategory);
+      const basePool = PRODUCTS.filter(p => matchesCategory(p, selectedCategory));
       const visibleHouses = [...new Set(basePool.map(p => p.house))];
 
       menuHousesList.innerHTML = visibleHouses.length > 0
@@ -2303,34 +2320,30 @@
       `;
     }
 
-    function buildWomenSectionHtml(womenItems) {
-      if (womenItems.length > 0) {
-        return `
-          <section class="house-section" id="seccionMujer">
-            <div class="house-header">
-              <h2 class="house-title">Perfumes para Mujer</h2>
-              <span class="house-count">${womenItems.length} ${womenItems.length === 1 ? "referencia" : "referencias"}</span>
-            </div>
-            <div class="grid">${sortProductsList(womenItems).map(buildCardHtml).join("")}</div>
-          </section>
-        `;
-      }
+    function buildWomenNoticeHtml() {
+      return `
+        <div class="coming-soon-box">
+          <strong>Línea exclusiva para mujer próximamente • Fragancias Unisex disponibles ahora</strong>
+          Estas referencias unisex son ideales también para uso femenino. Muy pronto subiremos el catálogo exclusivo de dama.
+          <div>
+            <a class="coming-soon-link" href="https://wa.me/573042989624?text=Hola%20JD%20PARFUM,%20quiero%20consultar%20disponibilidad%20de%20perfumes%20para%20mujer." target="_blank" rel="noopener">
+              Consultar perfumes de mujer por WhatsApp
+            </a>
+          </div>
+        </div>
+      `;
+    }
 
+    function buildWomenSectionHtml(womenAndUnisexItems) {
+      const hasExclusiveWomen = PRODUCTS.some(p => p.category === "mujer");
       return `
         <section class="house-section" id="seccionMujer">
           <div class="house-header">
-            <h2 class="house-title">Perfumes para Mujer</h2>
-            <span class="house-count">Próximamente</span>
+            <h2 class="house-title">Perfumes para Mujer (Incluye Unisex)</h2>
+            <span class="house-count">${womenAndUnisexItems.length} ${womenAndUnisexItems.length === 1 ? "referencia" : "referencias"}</span>
           </div>
-          <div class="coming-soon-box">
-            <strong>Apartado Mujer en actualización</strong>
-            Aún no se han cargado las referencias de mujer en este catálogo. Si buscas alguna fragancia femenina en especial, escríbenos por WhatsApp.
-            <div>
-              <a class="coming-soon-link" href="https://wa.me/573042989624?text=Hola%20JD%20PARFUM,%20quiero%20consultar%20disponibilidad%20de%20perfumes%20para%20mujer." target="_blank" rel="noopener">
-                Consultar perfumes de mujer por WhatsApp
-              </a>
-            </div>
-          </div>
+          ${!hasExclusiveWomen ? buildWomenNoticeHtml() : ""}
+          <div class="grid">${sortProductsList(womenAndUnisexItems).map(buildCardHtml).join("")}</div>
         </section>
       `;
     }
@@ -2377,7 +2390,7 @@
     function renderCatalog() {
       const q = searchQuery.trim().toLowerCase();
       const filtered = PRODUCTS.filter(p => {
-        const matchCategory = selectedCategory === "ALL" || p.category === selectedCategory;
+        const matchCategory = matchesCategory(p, selectedCategory);
         const matchHouse = selectedHouse === "ALL" || p.house === selectedHouse;
         const matchClimate = matchesClimate(p.id, selectedClimate);
         const matchOccasion = matchesOccasion(p.id, selectedOccasion);
@@ -2392,15 +2405,7 @@
         return matchCategory && matchHouse && matchClimate && matchOccasion && matchPopular && matchText;
       });
 
-      const womenItems = filtered.filter(p => p.category === "mujer");
       const activeHouses = [...new Set(filtered.map(p => p.house))];
-
-      if (selectedCategory === "mujer" && filtered.length === 0 && !q) {
-        resultCount.textContent = `0 referencias cargadas en Mujer • Próximamente`;
-        catalogRoot.innerHTML = buildWomenSectionHtml([]) + getTrustAndFaqHTML();
-        return;
-      }
-
       resultCount.textContent = `${filtered.length} referencias disponibles en ${activeHouses.length} casas`;
 
       if (filtered.length === 0) {
@@ -2430,6 +2435,8 @@
             <div class="grid">${sortedAll.map(buildCardHtml).join("")}</div>
           </section>
         `;
+      } else if (selectedCategory === "mujer") {
+        html += buildWomenSectionHtml(filtered);
       } else if (selectedCategory !== "ALL") {
         const catObj = CATEGORIES.find(c => c.key === selectedCategory);
         html += `
@@ -2456,7 +2463,7 @@
 
         const orderedCategories = ["hombre", "unisex", "arabes"];
         html += orderedCategories.map(catKey => {
-          const catItems = filtered.filter(p => p.category === catKey);
+          const catItems = filtered.filter(p => matchesCategory(p, catKey));
           if (catItems.length === 0) return "";
           const catObj = CATEGORIES.find(c => c.key === catKey);
           return `
@@ -2470,8 +2477,9 @@
           `;
         }).join("");
 
-        if (!q && selectedHouse === "ALL" && selectedClimate === "ALL" && selectedOccasion === "ALL") {
-          html += buildWomenSectionHtml(womenItems);
+        const womenAndUnisexItems = filtered.filter(p => matchesCategory(p, "mujer"));
+        if (womenAndUnisexItems.length > 0) {
+          html += buildWomenSectionHtml(womenAndUnisexItems);
         }
       }
 
